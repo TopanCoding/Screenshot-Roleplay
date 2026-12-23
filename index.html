@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SSRP Editor Ultra</title>
+<meta name="claude:search" content="Editor screenshot roleplay (SSRP) gaya SA-MP. Unggah gambar, tambah teks chat, atur filter, noise, dan kualitas JPEG, lalu simpan hasilnya.">
+<style>
+:root{--bg:#12141c;--card:#1b1f2b;--line:#2e3445;--tx:#e8eaf2;--mu:#9aa1b5;--ac:#ff9f43}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+header{padding:14px 16px;border-bottom:1px solid var(--line)}h1{margin:0;font-size:20px}h1 b{color:var(--ac)}
+main{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:14px;padding:14px;align-items:start}
+@media(max-width:800px){main{grid-template-columns:1fr}.view{order:-1}}
+details,.view{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;min-width:0}
+summary{cursor:pointer;font-weight:700}label{display:block;margin-top:8px;color:var(--mu)}
+input,select,textarea,button{font:inherit;color:var(--tx);background:#11131a;border:1px solid var(--line);border-radius:7px;padding:7px;width:100%}
+input[type=range]{padding:0;accent-color:var(--ac)}input[type=checkbox]{width:auto;accent-color:var(--ac)}input[type=color]{height:36px;padding:2px}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}button{cursor:pointer;margin-top:8px}button.main{background:var(--ac);color:#1a1205;font-weight:700;border:0}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;margin-bottom:10px}#drop.on{border-color:var(--ac)}
+.view{position:sticky;top:10px}canvas{display:block;max-width:100%;max-height:75vh;margin:auto;touch-action:none}
+@media(max-width:800px){.view{position:static}}
+#msg{color:var(--mu);min-height:1.4em;text-align:center}
+</style></head><body>
+<header><h1>SSRP Editor <b>Ultra</b></h1></header>
+<main><section>
+<div id="drop">📁 Klik atau seret gambar ke sini<input id="file" type="file" accept="image/*" hidden></div>
+<details open><summary>Ukuran &amp; Teks</summary>
+<label>Ukuran hasil selalu 800 × 600.</label>
+<div class="row"><label>Jarak kiri<input id="ml" type="number" value="12"></label><label>Jarak atas/bawah<input id="mt" type="number" value="10"></label></div>
+<label>Kode warna: {FF0000}teks merah. Baris diawali * otomatis ungu.</label></details>
+<details open><summary>Crop Gambar</summary><div id="crop"></div><label>Atau geser gambar langsung di preview. Ukuran hasil tetap 800 × 600.</label><button id="rc">Reset crop</button></details>
+<div id="chats"></div>
+<details><summary>Filter Warna</summary><div id="filters"></div></details>
+<details open><summary>Noise Custom</summary>
+<label><input id="nOn" type="checkbox" checked> Aktifkan noise</label>
+<div class="row"><label>Tipe<select id="nType"><option value="gray">Gray Scale</option><option value="color">Color</option></select></label>
+<label>Blending<select id="nBlend"><option value="darken">Darken</option><option value="normal">Normal</option><option value="lighten">Lighten</option><option value="overlay">Overlay</option></select></label></div>
+<div id="noise"></div>
+<label><input id="nText" type="checkbox" checked> Noise kena teks juga</label>
+<button id="seed">🎲 Acak pola noise</button></details>
+<details open><summary>Ekspor</summary>
+<div class="row"><label>Format<select id="fmt"><option value="jpeg">JPEG</option><option value="png">PNG</option></select></label>
+<label>Chroma<select id="chroma"><option value="1,1">4:4:4</option><option value="2,1">4:2:2</option><option value="2,2">4:2:0</option><option value="4,1">4:1:1</option></select></label></div>
+<div id="qual"></div>
+<button id="preset">✨ Preset "Asoy" (noise 15/100 + JPEG 30 + 4:1:1)</button></details>
+</section>
+<section class="view"><canvas id="cv"></canvas><div id="msg"></div>
+<div class="row"><button id="copy">📋 Salin</button><button id="save" class="main">💾 Simpan</button></div>
+<div class="row"><button id="folder" hidden>📂 Pilih Folder Tujuan</button></div></section></main>
+<script>
+const $=id=>document.getElementById(id), cv=$('cv'), ctx=cv.getContext('2d');
+let img=null, seed=1, dir=null,view=null,pan=null, out=null, ver=0, timer=0, boxes={};
+function slider(host,id,name,min,max,val){
+  $(host).insertAdjacentHTML('beforeend',`<label>${name}: <span id="${id}V">${val}</span><input id="${id}" type="range" min="${min}" max="${max}" value="${val}" data-def="${val}"></label>`);
+}
+[['bri','Kecerahan',0,200,100],['con','Kontras',0,200,100],['sat','Saturasi',0,200,100],['gra','Grayscale',0,100,0],['sep','Sepia',0,100,0]].forEach(f=>slider('filters',...f));
+$('filters').insertAdjacentHTML('beforeend','<button id="rf">Reset filter</button>');
+slider('noise','nStr','Strength (%)',0,100,15);slider('noise','nAmt','Amount (%)',0,100,100);slider('noise','nSize','Ukuran butiran (px)',1,8,1);
+slider('qual','q','Kualitas JPEG',1,100,90);
+for(const [k,n] of [['a','Chat Atas'],['b','Chat Bawah'],['d','Chat Bebas Geser']]){
+  $('chats').insertAdjacentHTML('beforeend',`<details id="${k}Box" ${k=='a'?'open':''}><summary>${n}</summary>
+  <label>Teks<textarea id="${k}T" rows="3" placeholder="John_Doe says: Halo&#10;* John Doe melambaikan tangan."></textarea></label>
+  <div class="row"><label>Warna teks<input id="${k}C" type="color" value="#ffffff"></label><label>Warna latar<input id="${k}BG" type="color" value="#000000"></label></div>
+  <label><input id="${k}B" type="checkbox"> Pakai latar</label><label><input id="${k}M" type="checkbox"> Latar gradasi (mask)</label>
+  ${k=='d'?'<div class="row"><label>X<input id="dX" type="number" value="200"></label><label>Y<input id="dY" type="number" value="400"></label></div>':`<label><input id="${k}O" type="checkbox"> Teks di luar gambar</label>`}</details>`);
+  slider(k+'Box',k+'S','Ukuran teks (px)',8,120,18);
+}
+slider('crop','zoom','Zoom (%)',100,400,100);slider('crop','panX','Posisi kiri-kanan',0,100,50);slider('crop','panY','Posisi atas-bawah',0,100,50);
+const num=(id,lo,hi)=>Math.min(hi,Math.max(lo,+$(id).value||0));
+function parse(line,base){
+  let color=line.startsWith('*')?'#c2a2da':base;const parts=[];
+  line.split(/(\{[0-9a-fA-F]{6}\})/).forEach(s=>{if(/^\{[0-9a-fA-F]{6}\}$/.test(s))color='#'+s.slice(1,7);else if(s)parts.push([s,color])});
+  return parts;
+}
+function block(k,x,y){
+  const fs=+$(k+'S').value,lh=fs*1.25,lines=$(k+'T').value.split('\n');
+  ctx.font=`bold ${fs}px Arial, Helvetica, sans-serif`;ctx.textBaseline='top';ctx.lineJoin='round';
+  const w=Math.max(...lines.map(l=>ctx.measureText(l.replace(/\{[0-9a-fA-F]{6}\}/g,'')).width)),h=lines.length*lh;
+  const bg=$(k+'BG').value;
+  if($(k+'M').checked){
+    const g=ctx.createLinearGradient(0,0,x+w+fs*4,0);g.addColorStop(0,bg+'e6');g.addColorStop(.7,bg+'99');g.addColorStop(1,bg+'00');
+    ctx.fillStyle=g;ctx.fillRect(0,y-6,x+w+fs*4,h+12);
+  }else if($(k+'B').checked){ctx.fillStyle=bg;ctx.fillRect(x-6,y-4,w+12,h+8)}
+  lines.forEach((l,i)=>{let px=x;for(const [s,c] of parse(l,$(k+'C').value)){
+    ctx.lineWidth=Math.max(2,fs/7);ctx.strokeStyle='#000';ctx.strokeText(s,px,y+i*lh);ctx.fillStyle=c;ctx.fillText(s,px,y+i*lh);px+=ctx.measureText(s).width}});
+  boxes[k]={x,y,w,h};
+}
+function filters(w,h){
+  const b=+$('bri').value/100,c=+$('con').value/100,s=+$('sat').value/100,g=+$('gra').value/100,p=+$('sep').value/100;
+  if(b==1&&c==1&&s==1&&!g&&!p)return;
+  const im=ctx.getImageData(0,0,w,h),d=im.data;
+  for(let i=0;i<d.length;i+=4){
+    let r=(d[i]*b-128)*c+128,G=(d[i+1]*b-128)*c+128,B=(d[i+2]*b-128)*c+128;
+    let l=.2126*r+.7152*G+.0722*B,m=s*(1-g);r=l+(r-l)*m;G=l+(G-l)*m;B=l+(B-l)*m;
+    if(p){const R=.393*r+.769*G+.189*B,V=.349*r+.686*G+.168*B,U=.272*r+.534*G+.131*B;r+=(R-r)*p;G+=(V-G)*p;B+=(U-B)*p}
+    d[i]=r;d[i+1]=G;d[i+2]=B;
+  }
+  ctx.putImageData(im,0,0);
+}
+function noise(w,h){
+  const str=$('nStr').value/100*255,amt=$('nAmt').value/100,sz=+$('nSize').value,col=$('nType').value=='color',mode=$('nBlend').value;
+  if(!$('nOn').checked||!str||!amt)return;
+  let s=seed>>>0||1;const rnd=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return(s>>>0)/4294967296};
+  const im=ctx.getImageData(0,0,w,h),d=im.data,n=[0,0,0];
+  for(let y=0;y<h;y+=sz)for(let x=0;x<w;x+=sz){
+    if(rnd()>amt)continue;
+    n[0]=(rnd()*2-1)*str;n[1]=col?(rnd()*2-1)*str:n[0];n[2]=col?(rnd()*2-1)*str:n[0];
+    for(let j=y;j<Math.min(y+sz,h);j++)for(let k=x;k<Math.min(x+sz,w);k++){
+      const i=(j*w+k)*4;
+      for(let c=0;c<3;c++){const a=d[i+c];let v=a+n[c];
+        if(mode=='darken')v=Math.min(a,v);else if(mode=='lighten')v=Math.max(a,v);
+        else if(mode=='overlay'){const t=128+n[c];v=a<128?2*a*t/255:255-2*(255-a)*(255-t)/255}
+        d[i+c]=v}
+    }
+  }
+  ctx.putImageData(im,0,0);
+}
+function subsample(w,h){
+  const [sx,sy]=$('chroma').value.split(',').map(Number);
+  if($('fmt').value!='jpeg'||sx*sy==1)return;
+  const im=ctx.getImageData(0,0,w,h),d=im.data;
+  for(let y=0;y<h;y+=sy)for(let x=0;x<w;x+=sx){
+    let cb=0,cr=0,n=0;const px=[];
+    for(let j=y;j<Math.min(y+sy,h);j++)for(let k=x;k<Math.min(x+sx,w);k++){
+      const i=(j*w+k)*4,r=d[i],g=d[i+1],b=d[i+2],Y=.299*r+.587*g+.114*b;
+      cb+=(b-Y)*.564;cr+=(r-Y)*.713;n++;px.push(i,Y)}
+    cb/=n;cr/=n;
+    for(let p=0;p<px.length;p+=2){const i=px[p],Y=px[p+1];d[i]=Y+1.402*cr;d[i+1]=Y-.344*cb-.714*cr;d[i+2]=Y+1.772*cb}
+  }
+  ctx.putImageData(im,0,0);
+}
+function render(){
+  const v=++ver,W=800,H=600,mx=+$('ml').value||0,my=+$('mt').value||0;
+  const size=k=>$(k+'T').value?$(k+'T').value.split('\n').length*$(k+'S').value*1.25:0;
+  const band=k=>$(k+'O').checked&&size(k)?Math.round(size(k)+my*2):0;
+  const top=Math.min(band('a'),250),bot=Math.min(band('b'),250),TH=H,IH=H-top-bot;
+  cv.width=W;cv.height=TH;ctx.fillStyle='#000';ctx.fillRect(0,0,W,TH);
+  if(img){const r=Math.max(W/img.width,IH/img.height)*$('zoom').value/100,sw=W/r,sh=IH/r;view={r,sw,sh,top};ctx.drawImage(img,(img.width-sw)*$('panX').value/100,(img.height-sh)*$('panY').value/100,sw,sh,0,top,W,IH)}
+  else{const g=ctx.createLinearGradient(0,0,W,IH);g.addColorStop(0,'#46566e');g.addColorStop(1,'#a58a68');ctx.fillStyle=g;ctx.fillRect(0,top,W,IH)}
+  filters(W,TH);
+  const text=()=>{boxes={};if(size('a'))block('a',mx,my);if(size('b'))block('b',mx,TH-size('b')-my);if(size('d'))block('d',+$('dX').value,+$('dY').value)};
+  if($('nText').checked){text();noise(W,TH)}else{noise(W,TH);text()}
+  subsample(W,TH);
+  const type='image/'+$('fmt').value;
+  out=null;
+  cv.toBlob(blob=>{
+    if(v!=ver||!blob)return;out=blob;
+    $('msg').textContent=`${W} × ${TH} · ${(blob.size/1024).toFixed(1)} kB`;
+    if(type=='image/jpeg'){const i=new Image(),u=URL.createObjectURL(blob);i.onload=()=>{if(v==ver)ctx.drawImage(i,0,0);URL.revokeObjectURL(u)};i.src=u}
+  },type,$('q').value/100);
+}
+function update(){
+  document.querySelectorAll('input[type=range]').forEach(e=>$(e.id+'V').textContent=e.value);
+  clearTimeout(timer);out=null;ver++;timer=setTimeout(render,60);
+}
+function load(f){
+  if(!f||!f.type.startsWith('image/'))return;
+  const i=new Image(),u=URL.createObjectURL(f);
+  i.onload=()=>{img=i;resetCrop();URL.revokeObjectURL(u);update()};i.onerror=()=>$('msg').textContent='Gambar tidak bisa dibuka.';i.src=u;
+}
+document.addEventListener('input',update);document.addEventListener('change',update);
+$('drop').onclick=()=>$('file').click();$('file').onclick=e=>e.stopPropagation();$('file').onchange=e=>load(e.target.files[0]);
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('on')});
+addEventListener('dragleave',()=>$('drop').classList.remove('on'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('on');load(e.dataTransfer.files[0])});
+$('rf').onclick=()=>{$('filters').querySelectorAll('input').forEach(e=>e.value=e.dataset.def);update()};
+function resetCrop(){$('zoom').value=100;$('panX').value=$('panY').value=50}
+$('rc').onclick=()=>{resetCrop();update()};
+$('seed').onclick=()=>{seed=Math.random()*1e9|0;update()};
+$('preset').onclick=()=>{Object.entries({nType:'gray',nBlend:'darken',nStr:15,nAmt:100,nSize:1,fmt:'jpeg',q:30,chroma:'4,1'}).forEach(([k,v])=>$(k).value=v);$('nOn').checked=true;update()};
+let grab=null;
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+cv.onpointerdown=e=>{const [x,y]=pos(e),b=boxes.d;if(b&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){grab=[x-b.x,y-b.y];cv.setPointerCapture(e.pointerId)}else if(img&&view){pan=[x,y,+$('panX').value,+$('panY').value];cv.setPointerCapture(e.pointerId)}};
+cv.onpointermove=e=>{const [x,y]=pos(e);
+  if(pan){const move=(id,from,delta,room)=>{if(room>0)$(id).value=Math.round(Math.min(100,Math.max(0,from-delta/view.r/room*100)))};
+    move('panX',pan[2],x-pan[0],img.width-view.sw);move('panY',pan[3],y-pan[1],img.height-view.sh);update();return}
+  if(!grab)return;$('dX').value=Math.round(x-grab[0]);$('dY').value=Math.round(y-grab[1]);update()};
+cv.onpointerup=cv.onpointercancel=()=>grab=pan=null;
+let dl=null;window.claude?.use?.('downloads').then(d=>dl=d);
+if(window.showDirectoryPicker&&window===top){$('folder').hidden=false;$('folder').onclick=async()=>{try{dir=await showDirectoryPicker({mode:'readwrite'});$('folder').textContent='📂 '+dir.name+' (ganti)'}catch{}}}
+$('save').onclick=async()=>{
+  if(!out)return $('msg').textContent='Masih diproses, coba lagi.';
+  const name=`ssrp-${Date.now()}.${$('fmt').value=='png'?'png':'jpg'}`,blob=out;
+  try{
+    if(dir){const w=await(await dir.getFileHandle(name,{create:true})).createWritable();await w.write(blob);await w.close()}
+    else if(dl)await dl.save({filename:name,data:blob});
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+    $('msg').textContent='Tersimpan: '+name;
+  }catch{$('msg').textContent='Gagal menyimpan.'}
+};
+$('copy').onclick=async()=>{
+  try{const png=new Promise(r=>cv.toBlob(r,'image/png'));await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);$('msg').textContent='Disalin ke clipboard.'}
+  catch{$('msg').textContent='Browser tidak mengizinkan salin. Pakai tombol Simpan.'}
+};
+render();
+</script></body></html>
