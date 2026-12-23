@@ -24,7 +24,7 @@ input[type=range]{padding:0;accent-color:var(--ac)}input[type=checkbox]{width:au
 <details open><summary>Ukuran &amp; Teks</summary>
 <label>Ukuran hasil selalu 800 × 600.</label>
 <div class="row"><label>Jarak kiri<input id="ml" type="number" value="12"></label><label>Jarak atas/bawah<input id="mt" type="number" value="10"></label></div>
-<label>Kode warna: {FF0000}teks merah. Baris diawali * otomatis ungu.</label></details>
+<label>Kode warna: {FF0000}teks merah. Baris diawali * otomatis ungu. Timestamp seperti [20:27:25] otomatis dihapus.</label></details>
 <details open><summary>Crop Gambar</summary><div id="crop"></div><label>Atau geser gambar langsung di preview. Ukuran hasil tetap 800 × 600.</label><button id="rc">Reset crop</button></details>
 <div id="chats"></div>
 <details><summary>Filter Warna</summary><div id="filters"></div></details>
@@ -64,21 +64,37 @@ for(const [k,n] of [['a','Chat Atas'],['b','Chat Bawah'],['d','Chat Bebas Geser'
 }
 slider('crop','zoom','Zoom (%)',100,400,100);slider('crop','panX','Posisi kiri-kanan',0,100,50);slider('crop','panY','Posisi atas-bawah',0,100,50);
 const num=(id,lo,hi)=>Math.min(hi,Math.max(lo,+$(id).value||0));
+const stripTime=l=>l.replace(/^\s*(\[\d{1,2}:\d{2}(:\d{2})?\]\s*)+/,'');
+const font=k=>`bold ${+$(k+'S').value}px Arial, Helvetica, sans-serif`;
+function linesOf(k){
+  ctx.font=font(k);
+  const max=800-2*Math.max(0,+$('ml').value||0),wide=t=>ctx.measureText(t.replace(/\{[0-9a-fA-F]{6}\}/g,'')).width>max,out=[];
+  for(const raw of $(k+'T').value.split('\n')){
+    const t=stripTime(raw);let line='',cont=t.startsWith('..');
+    for(const word of t.split(' ')){
+      const next=line?line+' '+word:word;
+      if(line&&wide(next)){out.push([line,cont]);line=word;cont=true}else line=next;
+    }
+    out.push([line,cont]);
+  }
+  return out;
+}
 function parse(line,base){
   let color=line.startsWith('*')?'#c2a2da':base;const parts=[];
   line.split(/(\{[0-9a-fA-F]{6}\})/).forEach(s=>{if(/^\{[0-9a-fA-F]{6}\}$/.test(s))color='#'+s.slice(1,7);else if(s)parts.push([s,color])});
   return parts;
 }
 function block(k,x,y){
-  const fs=+$(k+'S').value,lh=fs*1.25,lines=$(k+'T').value.split('\n');
-  ctx.font=`bold ${fs}px Arial, Helvetica, sans-serif`;ctx.textBaseline='top';ctx.lineJoin='round';
-  const w=Math.max(...lines.map(l=>ctx.measureText(l.replace(/\{[0-9a-fA-F]{6}\}/g,'')).width)),h=lines.length*lh;
+  const fs=+$(k+'S').value,lh=fs*1.25,lines=linesOf(k);
+  ctx.font=font(k);ctx.textBaseline='top';ctx.lineJoin='round';
+  const w=Math.max(...lines.map(([l])=>ctx.measureText(l.replace(/\{[0-9a-fA-F]{6}\}/g,'')).width)),h=lines.length*lh;
   const bg=$(k+'BG').value;
   if($(k+'M').checked){
     const g=ctx.createLinearGradient(0,0,x+w+fs*4,0);g.addColorStop(0,bg+'e6');g.addColorStop(.7,bg+'99');g.addColorStop(1,bg+'00');
     ctx.fillStyle=g;ctx.fillRect(0,y-6,x+w+fs*4,h+12);
   }else if($(k+'B').checked){ctx.fillStyle=bg;ctx.fillRect(x-6,y-4,w+12,h+8)}
-  lines.forEach((l,i)=>{let px=x;for(const [s,c] of parse(l,$(k+'C').value)){
+  let carry=$(k+'C').value;
+  lines.forEach(([l,cont],i)=>{let px=x;const parts=parse(l,cont&&!l.startsWith('*')?carry:$(k+'C').value);if(parts.length)carry=parts[parts.length-1][1];for(const [s,c] of parts){
     ctx.lineWidth=Math.max(2,fs/7);ctx.strokeStyle='#000';ctx.strokeText(s,px,y+i*lh);ctx.fillStyle=c;ctx.fillText(s,px,y+i*lh);px+=ctx.measureText(s).width}});
   boxes[k]={x,y,w,h};
 }
@@ -128,7 +144,7 @@ function subsample(w,h){
 }
 function render(){
   const v=++ver,W=800,H=600,mx=+$('ml').value||0,my=+$('mt').value||0;
-  const size=k=>$(k+'T').value?$(k+'T').value.split('\n').length*$(k+'S').value*1.25:0;
+  const size=k=>$(k+'T').value?linesOf(k).length*$(k+'S').value*1.25:0;
   const band=k=>$(k+'O').checked&&size(k)?Math.round(size(k)+my*2):0;
   const top=Math.min(band('a'),250),bot=Math.min(band('b'),250),TH=H,IH=H-top-bot;
   cv.width=W;cv.height=TH;ctx.fillStyle='#000';ctx.fillRect(0,0,W,TH);
