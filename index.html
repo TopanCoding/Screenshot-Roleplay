@@ -40,7 +40,7 @@ body:not(.chat).v-crop #cv{display:none}body:not(.v-crop) #cropWrap{display:none
 <label>Ukuran hasil selalu 800 × 600.</label>
 <div class="row"><label>Jarak kiri<input id="ml" type="number" value="12"></label><label>Jarak atas/bawah<input id="mt" type="number" value="10"></label></div>
 <label>Kode warna: {FF0000}teks merah. Baris diawali * otomatis ungu. Timestamp seperti [20:27:25] otomatis dihapus.</label></details>
-<details open><summary>Crop Gambar</summary><div id="crop"></div><label>Atur lewat kotak di gambar asli (di atas preview). Ukuran hasil tetap 800 × 600.</label><button id="rc">Reset crop</button></details>
+<details open><summary>Crop Gambar</summary><div id="crop"></div><label>Atur lewat kotak di gambar asli. Di HP, crop terkunci saat tab Hasil dipilih. Ukuran hasil tetap 800 × 600.</label><button id="rc">Reset crop</button></details>
 <details open><summary>Ambil dari Chatlog</summary>
 <label>Pilih file chatlog.txt<input id="logFile" type="file" ></label>
 <label>Cari<input id="logFind" type="search" placeholder="nama atau kata"></label>
@@ -272,16 +272,15 @@ $('logAdd').onclick=()=>{
 };
 $('logClear').onclick=()=>{picked.clear();showLog()};
 function viewTab(v){
-  document.body.classList.toggle('v-crop',v=='crop');$('vCrop').classList.toggle('on',v=='crop');$('vOut').classList.toggle('on',v=='out');update();
+  document.body.classList.toggle('v-crop',v=='crop');$('vCrop').classList.toggle('on',v=='crop');$('vOut').classList.toggle('on',v=='out');
+  for(const e of [$('zoom'),$('panX'),$('panY'),$('rc')])e.disabled=v=='out';update();
 }
 $('vCrop').onclick=()=>viewTab('crop');$('vOut').onclick=()=>viewTab('out');
 let grab=null;
 const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
-cv.onpointerdown=e=>{const [x,y]=pos(e),b=boxes.d;if(b&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){grab=[x-b.x,y-b.y];cv.setPointerCapture(e.pointerId)}else if(img&&view){pan=[x,y,+$('panX').value,+$('panY').value];cv.setPointerCapture(e.pointerId)}};
+cv.onpointerdown=e=>{const [x,y]=pos(e),b=boxes.d;if(b&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){grab=[x-b.x,y-b.y];cv.setPointerCapture(e.pointerId)}};
 cv.onpointermove=e=>{const [x,y]=pos(e);
-  if(pan){const move=(id,from,delta,room)=>{if(room>0)$(id).value=Math.round(Math.min(100,Math.max(0,from-delta/view.r/room*100)))};
-    move('panX',pan[2],x-pan[0],img.width-view.sw);move('panY',pan[3],y-pan[1],img.height-view.sh);update();return}
-  if(!grab)return;$('dX').value=Math.round(x-grab[0]);$('dY').value=Math.round(y-grab[1]);update()};
+    if(!grab)return;$('dX').value=Math.round(x-grab[0]);$('dY').value=Math.round(y-grab[1]);update()};
 cv.onpointerup=cv.onpointercancel=()=>grab=pan=null;
 let dl=null;window.claude?.use?.('downloads').then(d=>dl=d);
 if(window.showDirectoryPicker&&window===top){$('folder').hidden=false;$('folder').onclick=async()=>{try{dir=await showDirectoryPicker({mode:'readwrite'});$('folder').textContent='📂 '+dir.name+' (ganti)'}catch{}}}
