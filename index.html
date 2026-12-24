@@ -113,7 +113,12 @@ function block(k,x,y){
   if($(k+'M').checked){
     const g=ctx.createLinearGradient(0,0,x+w+fs*4,0);g.addColorStop(0,bg+'e6');g.addColorStop(.7,bg+'99');g.addColorStop(1,bg+'00');
     ctx.fillStyle=g;ctx.fillRect(0,y-6,x+w+fs*4,h+12);
-  }else if($(k+'B').checked){ctx.fillStyle=bg;ctx.fillRect(x-6,y-4,w+12,h+8)}
+  }else if($(k+'B').checked){
+    ctx.fillStyle=bg;const pad=Math.round(fs*.35);
+    lines.forEach(([l],i)=>{const t=l.replace(/\{[0-9a-fA-F]{6}\}/g,'').trimEnd();if(!t)return;
+      const top=Math.round(y+i*lh-fs*.15),bot=Math.round(y+(i+1)*lh-fs*.15);
+      ctx.fillRect(x-pad,top,Math.ceil(ctx.measureText(t).width)+pad*2,bot-top)});
+  }
   let carry=$(k+'C').value;
   lines.forEach(([l,cont],i)=>{let px=x;const parts=parse(l,cont&&!l.startsWith('*')?carry:$(k+'C').value);if(parts.length)carry=parts[parts.length-1][1];for(const [s,c] of parts){
     ctx.lineWidth=Math.max(2,fs/7);ctx.strokeStyle='#000';ctx.strokeText(s,px,y+i*lh);ctx.fillStyle=c;ctx.fillText(s,px,y+i*lh);px+=ctx.measureText(s).width}});
