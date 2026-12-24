@@ -21,11 +21,17 @@ input[type=range]{padding:0;accent-color:var(--ac)}input[type=checkbox]{width:au
 .chat .imgonly{display:none!important}.chat #cv{background:repeating-conic-gradient(#333846 0 25%,#232733 0 50%) 0 0/18px 18px}
 #cv{touch-action:pan-y}#cc{touch-action:none}button{min-height:42px}
 @media(max-width:800px){main{padding:8px}input,select,textarea{font-size:16px}input[type=range]{height:34px}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}#save{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;z-index:9;box-shadow:0 4px 18px #000a}body{padding-bottom:70px}}
-#pager{display:none}
-@media(max-width:800px){#pager{display:flex;gap:8px;position:fixed;left:8px;right:8px;bottom:calc(58px + env(safe-area-inset-bottom));z-index:9}#pager button{margin:0;background:var(--card)}#pager button.on{border-color:var(--ac);color:var(--ac);font-weight:700}
-main>section{display:none}body.pg-set main>section:first-child,body.pg-out main>.view{display:block}body.pg-set #pager{bottom:calc(8px + env(safe-area-inset-bottom))}body{padding-bottom:125px}}
-</style></head><body class="pg-set">
-<div id="pager"><button id="pSet" class="on">⚙️ Setting</button><button id="pOut">🖼️ Hasil</button></div>
+#vtabs{display:none}
+@media(max-width:800px){
+main{display:flex;flex-direction:column;align-items:stretch}
+main>.view{position:sticky;top:0;order:-1;z-index:5;padding:6px;box-shadow:0 8px 14px #0009;margin-bottom:8px}
+.view canvas#cv,.view canvas#cc{max-height:34vh;margin:auto}
+.view label{display:none}#msg{font-size:12px}#folder{display:none}
+#vtabs:not([hidden]){display:flex;gap:6px;margin-bottom:6px}#vtabs button{margin:0;min-height:36px;padding:4px}#vtabs button.on{border-color:var(--ac);color:var(--ac);font-weight:700}
+body:not(.chat).v-crop #cv{display:none}body:not(.v-crop) #cropWrap{display:none}
+#actions{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9}#actions button{margin:0;background:var(--card);box-shadow:0 4px 18px #000a}#actions #save{position:static;background:var(--ac)}
+}
+</style></head><body>
 <header><h1>SSRP Editor <b>Ultra</b></h1></header>
 <nav class="tabs"><button id="mImg" class="on">🖼️ Edit Gambar</button><button id="mChat">💬 Chat Saja</button></nav>
 <main><section>
@@ -56,8 +62,8 @@ main>section{display:none}body.pg-set main>section:first-child,body.pg-out main>
 <div id="qual"></div>
 <button id="preset">✨ Preset "Asoy" (noise 15/100 + JPEG 30 + 4:1:1)</button></details>
 </section>
-<section class="view"><div id="cropWrap" hidden><label>Crop: geser kotaknya, tarik salah satu dari 4 pojok untuk ubah skala</label><canvas id="cc" style="max-height:45vh;margin-bottom:10px"></canvas><label>Hasil</label></div><canvas id="cv"></canvas><div id="msg"></div>
-<div class="row"><button id="copy">📋 Salin</button><button id="save" class="main">💾 Simpan</button></div>
+<section class="view"><div id="vtabs" class="imgonly" hidden><button id="vOut" class="on">🖼️ Hasil</button><button id="vCrop">✂️ Crop</button></div><div id="cropWrap" hidden><label>Crop: geser kotaknya, tarik salah satu dari 4 pojok untuk ubah skala</label><canvas id="cc" style="max-height:45vh;margin-bottom:10px"></canvas><label>Hasil</label></div><canvas id="cv"></canvas><div id="msg"></div>
+<div class="row" id="actions"><button id="copy">📋 Salin</button><button id="save" class="main">💾 Simpan</button></div>
 <div class="row"><button id="folder" hidden>📂 Pilih Folder Tujuan</button></div></section></main>
 <script>
 const $=id=>document.getElementById(id), cv=$('cv'), ctx=cv.getContext('2d');
@@ -200,7 +206,7 @@ function update(){
 function load(f){
   if(!f||!f.type.startsWith('image/'))return;
   const i=new Image(),u=URL.createObjectURL(f);
-  i.onload=()=>{img=i;resetCrop();URL.revokeObjectURL(u);page('out')};i.onerror=()=>$('msg').textContent='Gambar tidak bisa dibuka.';i.src=u;
+  i.onload=()=>{img=i;resetCrop();URL.revokeObjectURL(u);$('vtabs').hidden=false;viewTab('crop')};i.onerror=()=>$('msg').textContent='Gambar tidak bisa dibuka.';i.src=u;
 }
 document.addEventListener('input',update);document.addEventListener('change',update);
 $('drop').onclick=()=>$('file').click();$('file').onclick=e=>e.stopPropagation();$('file').onchange=e=>load(e.target.files[0]);
@@ -265,15 +271,10 @@ $('logAdd').onclick=()=>{
   t.value=(t.value?t.value.replace(/\n+$/,'')+'\n':'')+add.join('\n');picked.clear();showLog();update();
 };
 $('logClear').onclick=()=>{picked.clear();showLog()};
-function page(p){
-  document.body.classList.toggle('pg-set',p=='set');document.body.classList.toggle('pg-out',p=='out');
-  $('pSet').classList.toggle('on',p=='set');$('pOut').classList.toggle('on',p=='out');scrollTo(0,0);update();
+function viewTab(v){
+  document.body.classList.toggle('v-crop',v=='crop');$('vCrop').classList.toggle('on',v=='crop');$('vOut').classList.toggle('on',v=='out');update();
 }
-$('pSet').onclick=()=>page('set');$('pOut').onclick=()=>page('out');
-let sw0=null;
-addEventListener('touchstart',e=>{sw0=e.touches.length>1||e.target.closest('input,textarea,select,canvas')?null:[e.touches[0].clientX,e.touches[0].clientY]},{passive:true});
-addEventListener('touchend',e=>{if(!sw0||innerWidth>800)return;const dx=e.changedTouches[0].clientX-sw0[0],dy=e.changedTouches[0].clientY-sw0[1];sw0=null;
-  if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))page(dx<0?'out':'set')},{passive:true});
+$('vCrop').onclick=()=>viewTab('crop');$('vOut').onclick=()=>viewTab('out');
 let grab=null;
 const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
 cv.onpointerdown=e=>{const [x,y]=pos(e),b=boxes.d;if(b&&x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h){grab=[x-b.x,y-b.y];cv.setPointerCapture(e.pointerId)}else if(img&&view){pan=[x,y,+$('panX').value,+$('panY').value];cv.setPointerCapture(e.pointerId)}};
